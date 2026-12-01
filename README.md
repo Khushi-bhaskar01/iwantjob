@@ -33,7 +33,14 @@ Other values: `low_fit` (the model thinks it's a weak match; approve anyway if y
 4. Run `send` again with `dry_run = false`. Check the email, the attachment, and how it looks on your phone.
 5. Delete the test rows. The schedule now runs on its own.
 
-## Adding leads
+## Automatic leads
+Every night before drafting, `find_leads.py` takes Indian startups from the public YC company dataset (hiring ones first),
+looks for a public careers/founders/hello email on their own website, and adds up to 20 as new rows.
+Companies with no public email get status `no_email`: look up the founder (LinkedIn, the company site), put their
+email in, and clear the status. These usually get the best replies.
+The YC pool is roughly 150 Indian companies, so it runs out after a couple of weeks; after that, add leads by hand.
+
+## Adding leads by hand
 Add rows with `company`, `website`, `contact_name`, `contact_role`, `email`; leave `status` blank. The `notes` column is powerful: a line like "Building voice AI for clinics, raised seed in Oct" makes the email noticeably sharper.
 Good sources: Wellfound, YC "Work at a Startup" (filter India), Cutshort, Instahyre, Inc42 / YourStory funding news. Use Apollo.io or Hunter.io free tiers to find emails, and verify them before adding. Bounces hurt your Gmail reputation.
 

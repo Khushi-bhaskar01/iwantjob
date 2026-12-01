@@ -43,3 +43,8 @@ class LeadSheet:
             for k, v in fields.items()
         ]
         self.ws.batch_update(data, raw=True)
+
+    def add_rows(self, records):
+        if records:
+            values = [[str(rec.get(h, "")) for h in self.header] for rec in records]
+            self.ws.append_rows(values)

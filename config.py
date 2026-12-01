@@ -47,6 +47,10 @@ MAX_GAP_SEC = int(os.environ.get("MAX_GAP_SEC", "240"))
 FOLLOWUP_AFTER_DAYS = 5
 MIN_FIT_SCORE = 5            # drafts scored below this are parked as "low_fit"
 
+# --- Automatic lead finding (find_leads.py) ------------------------------------
+LEADS_PER_DAY = int(os.environ.get("LEADS_PER_DAY", "20"))
+LEAD_SCAN_LIMIT = int(os.environ.get("LEAD_SCAN_LIMIT", "50"))
+MIN_TEAM_SIZE, MAX_TEAM_SIZE = 2, 300 
 # --- Safety switches ------------------------------------------------------------
 AUTO_APPROVE = _flag("AUTO_APPROVE")   # true = skip your review step (not recommended)
 DRY_RUN = _flag("DRY_RUN")             # true = print instead of sending, no sheet writes
