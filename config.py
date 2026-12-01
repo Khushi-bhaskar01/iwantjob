@@ -1,0 +1,54 @@
+"""Edit this file to change who you are, what you're asking for, and how aggressive the sending is."""
+import os
+
+
+def _flag(name, default="false"):
+    return os.environ.get(name, default).strip().lower() in ("1", "true", "yes")
+
+
+# --- You -------------------------------------------------------------------
+SENDER_NAME = "Khushi Bhaskar"
+SENDER_EMAIL = os.environ.get("GMAIL_ADDRESS", "khushibhaskar.2006@gmail.com")
+GMAIL_APP_PASSWORD = os.environ.get("GMAIL_APP_PASSWORD", "")
+PHONE = "+91 9667433762"
+LINKEDIN_URL = "https://www.linkedin.com/in/khushi-bhaskar-b00586324/"   # <-- fill in
+GITHUB_URL = "https://github.com/Khushi-bhaskar01"               # <-- fill in
+
+RESUME_PATH = "resume.pdf"
+RESUME_ATTACHMENT_NAME = "Khushi_Bhaskar_Resume.pdf"
+
+# --- What you're asking for -------------------------------------------------
+TARGET_ROLE = "Software Developer Intern (Backend / Full Stack)"
+AVAILABILITY = "Remote, or on-site in Delhi NCR; can start immediately"
+
+SIGNATURE = f"""Best,
+{SENDER_NAME}
+B.Tech CSE (AI), USICT (GGSIPU) | {PHONE}
+LinkedIn: {LINKEDIN_URL}
+GitHub: {GITHUB_URL}"""
+
+FOLLOWUP_TEMPLATE = """Hi {first_name},
+
+Bumping this up in case it got buried. Happy to walk you through my real-time calling work (WebRTC + IVR) at ChalksnBoard or do a quick 10-minute call whenever it suits you.
+
+Thanks!"""
+
+# --- Services ---------------------------------------------------------------
+SHEET_ID = os.environ.get("SHEET_ID", "")
+LLM_PROVIDER = os.environ.get("LLM_PROVIDER", "gemini")   # "gemini" (free tier) or "anthropic"
+GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")  # check aistudio.google.com for current free models
+ANTHROPIC_MODEL = os.environ.get("ANTHROPIC_MODEL", "claude-sonnet-5-5")
+
+# --- Volume & timing ----------------------------------------------------------
+SLOT_SIZE = int(os.environ.get("SLOT_SIZE", "10"))        # emails per slot (2 slots/day)
+DRAFT_LIMIT = int(os.environ.get("DRAFT_LIMIT", "25"))    # drafts written per night
+MIN_GAP_SEC = int(os.environ.get("MIN_GAP_SEC", "120"))   # random gap between sends
+MAX_GAP_SEC = int(os.environ.get("MAX_GAP_SEC", "240"))
+FOLLOWUP_AFTER_DAYS = 5
+MIN_FIT_SCORE = 5            # drafts scored below this are parked as "low_fit"
+
+# --- Safety switches ------------------------------------------------------------
+AUTO_APPROVE = _flag("AUTO_APPROVE")   # true = skip your review step (not recommended)
+DRY_RUN = _flag("DRY_RUN")             # true = print instead of sending, no sheet writes
+
+FREE_MAIL_DOMAINS = {"gmail.com", "yahoo.com", "outlook.com", "hotmail.com", "icloud.com", "proton.me", "rediffmail.com"}

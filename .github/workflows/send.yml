@@ -1,0 +1,32 @@
+name: send
+on:
+  schedule:
+    - cron: "30 4 * * 1-5"   # 10:00 IST
+    - cron: "30 7 * * 1-5"   # 13:00 IST
+  workflow_dispatch:
+    inputs:
+      slot: { description: "morning or lunch", default: "morning" }
+      dry_run: { description: "true = don't actually send", default: "true" }
+concurrency: { group: send, cancel-in-progress: false }
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip }
+      - run: pip install -r requirements.txt
+      - id: slot
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then echo "slot=${{ inputs.slot }}" >> "$GITHUB_OUTPUT"
+          elif [ "${{ github.event.schedule }}" = "30 4 * * 1-5" ]; then echo "slot=morning" >> "$GITHUB_OUTPUT"
+          else echo "slot=lunch" >> "$GITHUB_OUTPUT"; fi
+      - run: python send.py --slot "${{ steps.slot.outputs.slot }}"
+        env:
+          GMAIL_ADDRESS: ${{ secrets.GMAIL_ADDRESS }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          SHEET_ID: ${{ secrets.SHEET_ID }}
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || 'false' }}
+          SLOT_SIZE: ${{ vars.SLOT_SIZE || '10' }}
