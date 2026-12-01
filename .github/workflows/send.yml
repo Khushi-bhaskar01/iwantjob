@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       slot: { description: "morning or lunch", default: "morning" }
-      dry_run: { description: "true = don't actually send", default: "false" }
+      dry_run: { description: "true = don't actually send", default: "true" }
 concurrency: { group: send, cancel-in-progress: false }
 jobs:
   send:
