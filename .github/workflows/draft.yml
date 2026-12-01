@@ -6,12 +6,19 @@ on:
 jobs:
   draft:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.12", cache: pip }
       - run: pip install -r requirements.txt
+      - name: Find new leads
+        run: python find_leads.py
+        continue-on-error: true   # if this fails, still draft whatever is in the sheet
+        env:
+          SHEET_ID: ${{ secrets.SHEET_ID }}
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+          LEADS_PER_DAY: ${{ vars.LEADS_PER_DAY || '20' }}
       - run: python draft.py
         env:
           LLM_PROVIDER: ${{ vars.LLM_PROVIDER || 'gemini' }}
