@@ -1,10 +1,23 @@
-"""Nightly: pick Indian startups from the public YC company dataset, find a public hiring/contact
-email on each company's own website, and add them to the Sheet as new leads.
+"""Nightly: find leads and their emails.
 
-Companies where no email is found are added with status "no_email" so you can look up the
-founder yourself (founder emails get the best replies), fill in `email`, and set status to blank.
+1. Re-checks rows marked "no_email" (a few per night) with a deeper search.
+2. Adds new Indian YC startups from the public YC company dataset.
+
+For every company it:
+  - reads the company's YC page for founder names (YC pages list founders publicly),
+  - searches more pages of the company's own site, including emails hidden by Cloudflare
+    and written as "name [at] company [dot] com",
+  - if no public email exists, guesses the founder's address as firstname@company-domain.
+    Guessed rows are marked "Founder (guessed email)" in contact_role so you can see them
+    before approving; if a guess is wrong, Gmail bounces it and send.py marks the row "bounced".
+
+Companies where nothing is found get status "no_email_checked": look up the founder yourself
+(LinkedIn, the company site), fill in `email`, and clear the status.
 """
+import html
+import json
 import re
+import unicodedata
 from urllib.parse import urlparse
 
 import requests
@@ -13,19 +26,33 @@ import config
 from sheet import LeadSheet
 
 YC_DATA_URL = "https://raw.githubusercontent.com/yc-oss/api/main/companies/all.json"
+YC_PAGE_URL = "https://www.ycombinator.com/companies/{slug}"
 HTTP_HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; personal-job-outreach/1.0)"}
-PAGES = ["", "/careers", "/jobs", "/contact", "/contact-us", "/about", "/about-us"]
+PAGES = ["", "/careers", "/jobs", "/contact", "/contact-us", "/about", "/about-us", "/team", "/company"]
 EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+OBFUSCATED_RE = re.compile(
+    r"([A-Za-z0-9._%+-]+)\s*[\[\(\{]\s*at\s*[\]\)\}]\s*([A-Za-z0-9-]+(?:\s*[\[\(\{]\s*dot\s*[\]\)\}]\s*[A-Za-z0-9-]+)+)",
+    re.I)
+CFEMAIL_RE = re.compile(r'data-cfemail="([0-9a-fA-F]+)"|/cdn-cgi/l/email-protection#([0-9a-fA-F]+)')
 
 # Best first. Anything not listed (e.g. rahul@company.com) ranks between these two groups.
 TOP = ["founders", "founder", "ceo", "careers", "career", "jobs", "hiring", "hr", "talent", "recruit", "people"]
 GENERIC = ["team", "hello", "hi", "contact", "info"]
 BLOCKED = ("noreply", "no-reply", "donotreply", "privacy", "legal", "abuse", "support", "help", "sales",
            "security", "press", "media", "grievance", "nodal", "compliance", "dpo", "billing", "accounts",
-           "partner", "investor", "feedback", "complaint", "example", "test")
+           "partner", "investor", "feedback", "complaint", "example", "test", "care", "admissions", "admin")
+HIRING = ("careers", "career", "jobs", "hiring", "hr", "talent", "recruit", "people")
+GUESSED_ROLE = "Founder (guessed email)"
+FLUSH_EVERY = 5   # write new rows to the sheet in small batches, so a timeout doesn't lose the night's work
+
+
+# ---------- helpers -----------------------------------------------------------------------
+def first_url(website):
+    return website.split(",")[0].strip()
 
 
 def domain(url):
+    url = first_url(url)
     host = urlparse(url if "://" in url else "https://" + url).netloc.lower()
     return host[4:] if host.startswith("www.") else host
 
@@ -36,95 +63,211 @@ def is_india(c):
     return "India" in (c.get("regions") or []) or "India" in parts
 
 
-def candidates(existing_domains):
-    data = requests.get(YC_DATA_URL, timeout=60).json()
-    out = [
-        c for c in data
-        if c.get("status") == "Active" and c.get("website") and is_india(c)
-        and config.MIN_TEAM_SIZE <= (c.get("team_size") or 0) <= config.MAX_TEAM_SIZE
-        and domain(c["website"]) not in existing_domains
-    ]
-    out.sort(key=lambda c: (not c.get("isHiring"), c.get("team_size") or 999))  # hiring + smaller first
-    return out
+def get(url, timeout=8):
+    try:
+        r = requests.get(url, headers=HTTP_HEADERS, timeout=timeout)
+        return r.text if r.status_code == 200 else ""
+    except requests.RequestException:
+        return ""
+
+
+def decode_cfemail(hexstr):
+    try:
+        key = int(hexstr[:2], 16)
+        return "".join(chr(int(hexstr[i:i + 2], 16) ^ key) for i in range(2, len(hexstr), 2))
+    except ValueError:
+        return ""
+
+
+def emails_in(text):
+    found = set(EMAIL_RE.findall(text))
+    for a, b in CFEMAIL_RE.findall(text):
+        e = decode_cfemail(a or b)
+        if "@" in e:
+            found.add(e)
+    for local, rest in OBFUSCATED_RE.findall(text):
+        found.add(local + "@" + re.sub(r"\s*[\[\(\{]\s*dot\s*[\]\)\}]\s*", ".", rest, flags=re.I))
+    return {e.lower().strip(".") for e in found}
+
+
+def _kind(local, prefixes):
+    """Does this mailbox name look like one of `prefixes`? 'hr' / 'hr.team' yes, 'hrithik' no."""
+    return any(local == p or re.match(re.escape(p) + r"(s)?([._+-]|$)", local) for p in prefixes)
 
 
 def rank(email):
     local = email.split("@")[0]
     for i, p in enumerate(TOP):
-        if local.startswith(p):
+        if _kind(local, [p]):
             return i
     for i, p in enumerate(GENERIC):
-        if local.startswith(p):
+        if _kind(local, [p]):
             return len(TOP) + 1 + i
     return len(TOP)
 
 
+def role_for(email):
+    local = email.split("@")[0]
+    if _kind(local, ("founder", "founders", "ceo")):
+        return "Founders inbox"
+    if _kind(local, HIRING):
+        return "Hiring inbox"
+    if _kind(local, GENERIC):
+        return "General inbox"
+    return "Team member"
+
+
+def ascii_name(s):
+    return unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode().lower()
+
+
+# ---------- the three lookups -----------------------------------------------------------
 def find_email(website):
-    base = (website if website.startswith("http") else "https://" + website).rstrip("/")
+    url = first_url(website)
+    base = (url if url.startswith("http") else "https://" + url).rstrip("/")
     dom = domain(website)
     found = set()
     for path in PAGES:
-        try:
-            r = requests.get(base + path, headers=HTTP_HEADERS, timeout=8)
-        except requests.RequestException:
-            continue
-        if r.status_code != 200:
-            continue
-        for e in EMAIL_RE.findall(r.text):
-            e = e.lower().strip(".")
+        for e in emails_in(get(base + path)):
             local, edom = e.split("@", 1)
-            if not (edom == dom or edom.endswith("." + dom)):
-                continue  # only the company's own domain
-            if any(b in local for b in BLOCKED):
-                continue
-            found.add(e)
+            if (edom == dom or edom.endswith("." + dom)) and not any(b in local for b in BLOCKED):
+                found.add(e)
         if any(rank(e) < len(TOP) for e in found):
             break  # already have a founder/careers-type address
     return sorted(found, key=rank)[0] if found else ""
 
 
-def role_for(email):
-    local = email.split("@")[0]
-    if local.startswith(("founder", "ceo")):
-        return "Founders inbox"
-    if any(local.startswith(p) for p in ("careers", "career", "jobs", "hiring", "hr", "talent", "recruit", "people")):
-        return "Hiring inbox"
-    if any(local.startswith(p) for p in GENERIC):
-        return "General inbox"
-    return "Team member"
+def _walk(obj):
+    if isinstance(obj, dict):
+        yield obj
+        for v in obj.values():
+            yield from _walk(v)
+    elif isinstance(obj, list):
+        for v in obj:
+            yield from _walk(v)
+
+
+def founders_from_yc(slug):
+    """Founder names and titles from the company's public YC page."""
+    if not slug:
+        return []
+    page = get(YC_PAGE_URL.format(slug=slug), timeout=12)
+    if not page:
+        return []
+    people = []
+    m = re.search(r'data-page="([^"]+)"', page)
+    if m:
+        try:
+            data = json.loads(html.unescape(m.group(1)))
+            for d in _walk(data):
+                if isinstance(d.get("founders"), list):
+                    for f in d["founders"]:
+                        if isinstance(f, dict) and f.get("full_name"):
+                            people.append({"name": f["full_name"], "title": f.get("title") or ""})
+                    break
+        except (ValueError, TypeError):
+            pass
+    if not people:  # fallback if YC changes its page format
+        for name in re.findall(r'"full_name"\s*:\s*"([^"]+)"', html.unescape(page)):
+            people.append({"name": name, "title": ""})
+    seen, out = set(), []
+    for p in people:
+        if p["name"] not in seen:
+            seen.add(p["name"])
+            out.append(p)
+    return out
+
+
+def pick_founder(founders):
+    for f in founders:
+        if re.search(r"\b(ceo|chief executive)\b", f["title"], re.I):
+            return f
+    return founders[0] if founders else None
+
+
+def resolve(website, slug):
+    """Return (email, contact_name, contact_role) or ('', '', '')."""
+    founders = founders_from_yc(slug) if config.USE_YC_FOUNDERS else []
+    email = find_email(website)
+    if email:
+        local = email.split("@")[0]
+        for f in founders:  # is the public email one of the founders?
+            first = re.sub(r"[^a-z]", "", ascii_name(f["name"].split()[0]))
+            if len(first) >= 3 and local.startswith(first):
+                return email, f["name"], f"Founder ({f['title'] or 'YC page'})"
+        return email, "", role_for(email)  # a real inbox beats a guess
+    f = pick_founder(founders)
+    if f and config.GUESS_FOUNDER_EMAILS:
+        first = re.sub(r"[^a-z]", "", ascii_name(f["name"].split()[0]))
+        if len(first) >= 2:
+            return f"{first}@{domain(website)}", f["name"], GUESSED_ROLE
+    return "", "", ""
+
+
+# ---------- main ------------------------------------------------------------------------
+def notes_for(c):
+    return "; ".join(x for x in [
+        f"YC {c.get('batch', '')}".strip(),
+        c.get("one_liner", ""),
+        ", ".join(c.get("industries") or []),
+        f"team ~{c.get('team_size')}" if c.get("team_size") else "",
+        "listed as hiring on YC" if c.get("isHiring") else "",
+    ] if x)[:500]
 
 
 def main():
     sheet = LeadSheet(config.SHEET_ID)
-    existing = {domain(r["website"]) for r in sheet.rows() if r.get("website")}
-    pool = candidates(existing)
+    rows = sheet.rows()
+    data = requests.get(YC_DATA_URL, timeout=60).json()
+    by_domain = {domain(c["website"]): c for c in data if c.get("website")}
+
+    # 1. Re-check rows that had no email.
+    retry = [r for r in rows if r["status"] == "no_email" and r.get("website")][: config.RESCAN_PER_DAY]
+    print(f"Re-checking {len(retry)} companies that had no email")
+    for r in retry:
+        c = by_domain.get(domain(r["website"]), {})
+        email, name, role = resolve(r["website"], c.get("slug"))
+        try:
+            # These rows have no email yet, so the row can't be re-verified by email: write it straight away,
+            # right after reading it, by its row number.
+            sheet.update_row(r["_row"], expect_company=r["company"],
+                             **(dict(email=email, contact_name=name, contact_role=role, status="new")
+                                if email else dict(status="no_email_checked")))  # don't re-check it every night
+        except Exception as e:
+            print(f"  {r['company']}: could not update row ({e})")
+            continue
+        print(f"  {r['company']}: {email or 'still nothing'}{'  [' + name + ']' if name else ''}")
+
+    # 2. Add new companies.
+    existing = {domain(r["website"]) for r in rows if r.get("website")}
+    existing_emails = {r["email"].lower() for r in rows if r.get("email")}
+    pool = [c for c in data
+            if c.get("status") == "Active" and c.get("website") and is_india(c)
+            and config.MIN_TEAM_SIZE <= (c.get("team_size") or 0) <= config.MAX_TEAM_SIZE
+            and domain(c["website"]) not in existing]
+    pool.sort(key=lambda c: (not c.get("isHiring"), c.get("team_size") or 999))
     print(f"{len(pool)} Indian YC startups not yet in your sheet")
 
-    new_rows, with_email = [], 0
+    batch, added, with_email = [], 0, 0
     for c in pool[: config.LEAD_SCAN_LIMIT]:
         if with_email >= config.LEADS_PER_DAY:
             break
-        email = find_email(c["website"])
-        notes = "; ".join(x for x in [
-            f"YC {c.get('batch', '')}".strip(),
-            c.get("one_liner", ""),
-            ", ".join(c.get("industries") or []),
-            f"team ~{c.get('team_size')}" if c.get("team_size") else "",
-            "listed as hiring on YC" if c.get("isHiring") else "",
-        ] if x)
-        new_rows.append({
-            "company": c["name"],
-            "website": c["website"],
-            "contact_role": role_for(email) if email else "",
-            "email": email,
-            "notes": notes[:500],
-            "status": "new" if email else "no_email",
+        email, name, role = resolve(c["website"], c.get("slug"))
+        if email in existing_emails:
+            email, name, role = "", "", ""
+        batch.append({
+            "company": c["name"], "website": first_url(c["website"]), "contact_name": name,
+            "contact_role": role, "email": email, "notes": notes_for(c),
+            "status": "new" if email else "no_email_checked",
         })
+        existing_emails.add(email)
         with_email += bool(email)
-        print(f"  {c['name']}: {email or 'no public email'}")
+        print(f"  {c['name']}: {email or 'no email'}{'  [' + name + ']' if name else ''}")
+        if len(batch) >= FLUSH_EVERY:
+            sheet.add_rows(batch); added += len(batch); batch = []
 
-    sheet.add_rows(new_rows)
-    print(f"Added {len(new_rows)} rows ({with_email} with email)")
+    sheet.add_rows(batch); added += len(batch)
+    print(f"Added {added} rows ({with_email} with email)")
 
 
 if __name__ == "__main__":

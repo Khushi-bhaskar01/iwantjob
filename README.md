@@ -37,7 +37,11 @@ Other values: `low_fit` (the model thinks it's a weak match; approve anyway if y
 ## Automatic leads
 Every night before drafting, `find_leads.py` takes Indian startups from the public YC company dataset (hiring ones first),
 looks for a public careers/founders/hello email on their own website, and adds up to 20 as new rows.
-Companies with no public email get status `no_email`: look up the founder (LinkedIn, the company site), put their
+It also reads founder names from each company's YC page, decodes hidden emails (Cloudflare, "name [at] company [dot] com"),
+and if nothing public exists guesses `firstname@company-domain`; those rows say **Founder (guessed email)** in `contact_role`.
+Guesses can bounce, and bounces hurt your Gmail reputation, so approve them mainly for strong-fit companies
+(set `GUESS_FOUNDER_EMAILS = False` in `config.py` if bounces climb). Old `no_email` rows are re-checked 20 a night.
+Companies with nothing found get status `no_email_checked`: look up the founder (LinkedIn, the company site), put their
 email in, and clear the status. These usually get the best replies.
 The YC pool is roughly 150 Indian companies, and each night scans up to 50 of them, so it runs out within about a week; after that, add leads by hand.
 

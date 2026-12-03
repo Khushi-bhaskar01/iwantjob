@@ -67,6 +67,21 @@ class LeadSheet:
         ]
         self.ws.batch_update(data, raw=True)
 
+    def update_row(self, row_num, expect_company, **fields):
+        """Like update(), for rows with no email yet: verify by company name instead."""
+        col = self.ws.col_values(self.header.index("company") + 1)
+        want = expect_company.strip().lower()
+        if not (row_num <= len(col) and col[row_num - 1].strip().lower() == want):
+            matches = [i for i, v in enumerate(col, start=1) if i > 1 and v.strip().lower() == want]
+            if len(matches) != 1:
+                raise RowMoved(f"{expect_company}: row moved and {len(matches)} rows now match; not writing")
+            row_num = matches[0]
+        data = [
+            {"range": rowcol_to_a1(row_num, self.header.index(k) + 1), "values": [[str(v)]]}
+            for k, v in fields.items()
+        ]
+        self.ws.batch_update(data, raw=True)
+
     def add_rows(self, records):
         if records:
             values = [[str(rec.get(h, "")) for h in self.header] for rec in records]

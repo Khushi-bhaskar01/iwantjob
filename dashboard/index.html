@@ -184,7 +184,7 @@ const CONTACTED = ["sent", "followed_up", "replied", "bounced", "sending", "send
 const STATUS_LABEL = {
   new: "New", drafted: "To review", approved: "Approved", sending: "Stuck sending", sending_followup: "Stuck follow-up",
   sent: "Sent", followed_up: "Followed up", replied: "Replied", bounced: "Bounced", low_fit: "Low fit",
-  no_email: "No email", error: "Error", duplicate: "Duplicate", skip: "Skipped",
+  no_email: "No email", no_email_checked: "Find email yourself", error: "Error", duplicate: "Duplicate", skip: "Skipped",
 };
 
 let rows = [], filter = "all", query = "", charts = {};
@@ -258,7 +258,7 @@ function render() {
   // Needs you: things only you can unblock. Status colours always come with a label.
   const todo = $("#todo"); todo.replaceChildren(
     tile("Drafts to review", count(st("drafted")), "Approve, edit or skip in the Sheet", { color: css("--warning"), onclick: () => showStatus("drafted") }),
-    tile("Find an email", count(st("no_email")), "Look up the founder, then clear status", { color: css("--serious"), onclick: () => showStatus("no_email") }),
+    tile("Find an email", count((r) => r.status === "no_email" || r.status === "no_email_checked"), "Look up the founder, then clear status", { color: css("--serious"), onclick: () => showStatus("no_email_checked") }),
     tile("Stuck mid-send", count((r) => r.status.startsWith("sending")), "Check Gmail Sent, then fix status", { color: css("--critical"), onclick: () => showStatus("sending") }),
     tile("Errors", count(st("error")), "Drafting failed; retried up to 3 nights", { color: css("--critical"), onclick: () => showStatus("error") }),
   );
@@ -380,7 +380,9 @@ function renderCharts(sent) {
   const groups = {};
   for (const r of sent) {
     if (r.status === "bounced") continue;
-    const g = r.contact_role || "Unknown";
+    // "Founder (CEO)", "Founder (CTO)"... -> "Founder"; keep guessed emails separate to see if guessing pays off.
+    const role = r.contact_role || "Unknown";
+    const g = role.startsWith("Founder (guessed") ? "Founder (guessed email)" : role.startsWith("Founder") ? "Founder" : role;
     groups[g] = groups[g] || { n: 0, rep: 0 };
     groups[g].n++; if (r.status === "replied") groups[g].rep++;
   }
@@ -415,7 +417,7 @@ function renderCharts(sent) {
 }
 
 function renderChips() {
-  const order = ["all", "drafted", "approved", "sending", "sent", "followed_up", "replied", "bounced", "no_email", "low_fit", "error", "new", "duplicate", "skip"];
+  const order = ["all", "drafted", "approved", "sending", "sent", "followed_up", "replied", "bounced", "no_email", "no_email_checked", "low_fit", "error", "new", "duplicate", "skip"];
   const counts = { all: rows.length };
   rows.forEach((r) => { const k = r.status.startsWith("sending") ? "sending" : r.status; counts[k] = (counts[k] || 0) + 1; });
   const chips = order.filter((s) => counts[s]).map((s) =>

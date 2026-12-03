@@ -50,7 +50,10 @@ MIN_FIT_SCORE = 5            # drafts scored below this are parked as "low_fit"
 # --- Automatic lead finding (find_leads.py) ------------------------------------
 LEADS_PER_DAY = int(os.environ.get("LEADS_PER_DAY", "20"))
 LEAD_SCAN_LIMIT = int(os.environ.get("LEAD_SCAN_LIMIT", "50"))
-MIN_TEAM_SIZE, MAX_TEAM_SIZE = 2, 300 
+MIN_TEAM_SIZE, MAX_TEAM_SIZE = 2, 300
+RESCAN_PER_DAY = int(os.environ.get("RESCAN_PER_DAY", "20"))   # old "no_email" rows re-checked per night
+USE_YC_FOUNDERS = True        # read founder names from each company's YC page
+GUESS_FOUNDER_EMAILS = True   # no public email -> guess firstname@domain (marked "Founder (guessed email)")
 # --- Safety switches ------------------------------------------------------------
 AUTO_APPROVE = _flag("AUTO_APPROVE")   # true = skip your review step (not recommended)
 DRY_RUN = _flag("DRY_RUN")             # true = print instead of sending, no sheet writes

@@ -87,6 +87,40 @@ def call_anthropic(system, user):
     return "".join(b.text for b in msg.content if b.type == "text")
 
 
+SIGNOFF_RE = re.compile(
+    r"\n\s*(best|regards|best regards|warm regards|kind regards|thanks|thank you|cheers|sincerely)\b[^\n]{0,20}(\n[^\n]{0,60}){0,3}\s*$",
+    re.I)
+GREETING_RE = re.compile(r"^(hi|hello|hey|dear)\b[^,\n]{0,60},", re.I)
+ASK_RE = re.compile(r"intern|looking for|applying|seeking|want to join|resume", re.I)
+
+
+def clean_body(body, lead):
+    """Fix the formatting rules the model sometimes ignores. The signature is added by send.py."""
+    body = body.replace("\r\n", "\n").strip()
+    body = SIGNOFF_RE.sub("", body).strip()
+
+    first = (lead.get("contact_name") or "").split(" ")[0]
+    greeting = f"Hi {first}," if first else f"Hi {lead.get('company', '').strip()} team,"
+    m = GREETING_RE.match(body)
+    if m:
+        greeting, rest = re.sub(r"\s+,", ",", m.group(0)), body[m.end():]
+    else:
+        rest = body
+    rest = rest.strip()
+
+    if "\n\n" not in rest:
+        if "\n" in rest:  # single line breaks -> paragraphs
+            rest = re.sub(r"\s*\n\s*", "\n\n", rest)
+        else:  # one block -> opener / proof / ask
+            sents = re.split(r"(?<=[.!?])\s+", rest)
+            if len(sents) >= 3:
+                ask = next((i for i in range(len(sents) - 1, 0, -1)
+                            if ASK_RE.search(sents[i]) and not ASK_RE.search(sents[i - 1])), len(sents) - 1)
+                ask = max(ask, 2)
+                rest = "\n\n".join(p for p in [sents[0], " ".join(sents[1:ask]), " ".join(sents[ask:])] if p)
+    return f"{greeting}\n\n{rest}"
+
+
 def draft_email(resume, lead, site):
     call = call_anthropic if config.LLM_PROVIDER == "anthropic" else call_gemini
     text = call(SYSTEM_PROMPT, build_user_prompt(resume, lead, site))
@@ -128,7 +162,7 @@ def main():
             sheet.update(
                 lead,
                 subject=d["subject"].strip(),
-                body=d["body"].strip(),
+                body=clean_body(d["body"], lead),
                 fit_score=score,
                 fit_reason=d.get("fit_reason", ""),
                 status=status,
