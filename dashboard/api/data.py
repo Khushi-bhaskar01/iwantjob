@@ -5,6 +5,7 @@ Env vars (set in Vercel -> Project -> Settings -> Environment Variables):
   GOOGLE_SERVICE_ACCOUNT_JSON  same as the GitHub secret (the whole JSON)
   DASHBOARD_PASSWORD           a long random password; the page asks for it
 """
+import base64
 import hmac
 import json
 import os
@@ -18,8 +19,33 @@ FIELDS = [
 ]
 
 
+def service_account_creds():
+    """Parse the key from the env var. Accepts the raw JSON file contents (optionally wrapped in quotes)
+    or the file base64-encoded (`base64 -w0 key.json`), which avoids copy-paste mangling."""
+    raw = os.environ.get("GOOGLE_SERVICE_ACCOUNT_JSON", "").strip()
+    if len(raw) >= 2 and raw[0] == raw[-1] and raw[0] in "'\"":
+        raw = raw[1:-1].strip()
+    if raw and not raw.startswith("{"):
+        try:
+            raw = base64.b64decode(raw).decode().strip()
+        except Exception:
+            pass
+    try:
+        creds = json.loads(raw)
+    except json.JSONDecodeError as e:
+        # Never echo the key itself; just enough shape to debug the paste.
+        raise RuntimeError(
+            f"GOOGLE_SERVICE_ACCOUNT_JSON is not valid JSON ({e.msg} at line {e.lineno}). "
+            f"It is {len(raw)} chars, starts with {raw[:1]!r}, ends with {raw[-1:]!r}. "
+            "Paste the whole key file, from the first { to the last }."
+        ) from None
+    if creds.get("type") != "service_account" or "private_key" not in creds:
+        raise RuntimeError("GOOGLE_SERVICE_ACCOUNT_JSON parsed, but it is not a service-account key file")
+    return creds
+
+
 def load_rows():
-    gc = gspread.service_account_from_dict(json.loads(os.environ["GOOGLE_SERVICE_ACCOUNT_JSON"]))
+    gc = gspread.service_account_from_dict(service_account_creds())
     values = gc.open_by_key(os.environ["SHEET_ID"]).sheet1.get_all_values()
     if not values:
         return []
