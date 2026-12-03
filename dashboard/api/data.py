@@ -23,12 +23,25 @@ def service_account_creds():
     """Parse the key from the env var. Accepts the raw JSON file contents (optionally wrapped in quotes)
     or the file base64-encoded (`base64 -w0 key.json`), which avoids copy-paste mangling."""
     raw = os.environ.get("GOOGLE_SERVICE_ACCOUNT_JSON", "").strip()
-    if len(raw) >= 2 and raw[0] == raw[-1] and raw[0] in "'\"":
+    if len(raw) >= 2 and raw[0] == raw[-1] and raw[0] in "'\"" and raw[1:-1].strip().startswith("{"):
         raw = raw[1:-1].strip()
     if raw and not raw.startswith("{"):
         try:
             raw = base64.b64decode(raw).decode().strip()
         except Exception:
+            pass
+    # Some env-var editors drop the outer braces of pasted multi-line JSON
+    # (value then starts like `type": "service_account", ...`). Try putting them back.
+    attempts = [raw]
+    if raw and not raw.startswith("{"):
+        attempts += ['{"' + raw.lstrip('"') + "}", "{" + raw + "}"]
+    for candidate in attempts[1:]:
+        try:
+            fixed = json.loads(candidate)
+            if isinstance(fixed, dict) and fixed.get("type") == "service_account":
+                raw = candidate
+                break
+        except json.JSONDecodeError:
             pass
     try:
         creds = json.loads(raw)
