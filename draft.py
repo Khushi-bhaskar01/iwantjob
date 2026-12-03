@@ -55,11 +55,26 @@ def call_gemini(system, user):
         "contents": [{"role": "user", "parts": [{"text": user}]}],
         "generationConfig": {"responseMimeType": "application/json", "maxOutputTokens": 8192},
     }
-    r = requests.post(url, json=body, timeout=90,
-                      headers={"x-goog-api-key": os.environ["GEMINI_API_KEY"]})
-    if r.status_code != 200:
-        raise RuntimeError(f"Gemini {r.status_code}: {r.text[:200]}")
-    parts = r.json()["candidates"][0]["content"]["parts"]
+    for attempt in range(4):
+        try:
+            r = requests.post(url, json=body, timeout=90,
+                              headers={"x-goog-api-key": os.environ["GEMINI_API_KEY"]})
+        except requests.RequestException as e:
+            err = f"Gemini network error: {e}"
+        else:
+            if r.status_code == 200:
+                break
+            err = f"Gemini {r.status_code}: {r.text[:200]}"
+            if r.status_code not in (429, 500, 502, 503, 504):
+                raise RuntimeError(err)
+        time.sleep(20 * (attempt + 1))  # rate limit / overload: back off and retry
+    else:
+        raise RuntimeError(err)
+    cands = r.json().get("candidates") or []
+    parts = (cands[0].get("content") or {}).get("parts") if cands else None
+    if not parts:
+        reason = cands[0].get("finishReason") if cands else r.json().get("promptFeedback", {}).get("blockReason")
+        raise RuntimeError(f"Gemini returned no text (reason: {reason})")
     return "".join(p.get("text", "") for p in parts)
 
 
@@ -81,11 +96,23 @@ def draft_email(resume, lead, site):
     return json.loads(match.group(0))
 
 
+MAX_TRIES = 3
+TRY_RE = re.compile(r"^\[try (\d+)\]")
+
+
+def tries(lead):
+    m = TRY_RE.match(lead.get("error", ""))
+    return int(m.group(1)) if m else 0
+
+
 def main():
     sheet = LeadSheet(config.SHEET_ID)
     resume = resume_text()
 
-    todo = [r for r in sheet.rows() if r["status"] in ("", "new") and r.get("email") and r.get("company")]
+    # New leads, plus failed drafts retried on later nights (up to MAX_TRIES).
+    todo = [r for r in sheet.rows()
+            if r.get("email") and r.get("company")
+            and (r["status"] in ("", "new") or (r["status"] == "error" and tries(r) < MAX_TRIES))]
     todo = todo[: config.DRAFT_LIMIT]
     print(f"Drafting {len(todo)} emails")
 
@@ -99,7 +126,7 @@ def main():
             else:
                 status = "approved" if config.AUTO_APPROVE else "drafted"
             sheet.update(
-                lead["_row"],
+                lead,
                 subject=d["subject"].strip(),
                 body=d["body"].strip(),
                 fit_score=score,
@@ -109,7 +136,10 @@ def main():
             )
             print(f"  {lead['company']}: {status} (fit {score})")
         except Exception as e:  # keep going; the error lands in the sheet
-            sheet.update(lead["_row"], status="error", error=str(e)[:300])
+            try:
+                sheet.update(lead, status="error", error=f"[try {tries(lead) + 1}] {e}"[:300])
+            except Exception as e2:
+                print(f"  could not record error: {e2}")
             print(f"  {lead['company']}: ERROR {e}")
         time.sleep(5)  # stay well under free-tier rate limits
 

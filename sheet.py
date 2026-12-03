@@ -12,6 +12,10 @@ COLUMNS = [
 ]
 
 
+class RowMoved(Exception):
+    """The lead's row can't be found reliably (sheet was sorted/edited and the email is ambiguous or gone)."""
+
+
 class LeadSheet:
     def __init__(self, sheet_id):
         if not sheet_id:
@@ -37,7 +41,26 @@ class LeadSheet:
             out.append(rec)
         return out
 
-    def update(self, row_num, **fields):
+    def locate(self, lead):
+        """Current row number of `lead`, re-checked against the live sheet by email.
+
+        Rows are read once at the start of a run, but you may sort/insert/delete rows while a run is
+        in progress. Writing to a stale row number would mark the wrong lead, so verify first.
+        """
+        email = (lead.get("email") or "").strip().lower()
+        if not email:
+            raise RowMoved(f"{lead.get('company')}: no email to verify the row with")
+        col = self.ws.col_values(self.header.index("email") + 1)
+        matches = [i for i, v in enumerate(col, start=1) if i > 1 and v.strip().lower() == email]
+        if lead["_row"] in matches:
+            return lead["_row"]
+        if len(matches) == 1:
+            lead["_row"] = matches[0]   # row moved; follow it
+            return matches[0]
+        raise RowMoved(f"{email}: row moved and {len(matches)} rows now match; not writing")
+
+    def update(self, lead, **fields):
+        row_num = self.locate(lead)
         data = [
             {"range": rowcol_to_a1(row_num, self.header.index(k) + 1), "values": [[str(v)]]}
             for k, v in fields.items()

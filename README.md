@@ -11,7 +11,8 @@ Sends 20 personalised internship emails per weekday to Indian startup founders a
 
 ## Status flow (the `status` column)
 `new` (or blank) → `drafted` → **you set `approved`** → `sent` → `followed_up` (after 5 days, no reply) → `replied` / `bounced`
-Other values: `low_fit` (the model thinks it's a weak match; approve anyway if you disagree), `skip`, `duplicate`, `error` (see `error` column).
+Other values: `low_fit` (the model thinks it's a weak match; approve anyway if you disagree), `skip`, `duplicate`, `error` (see `error` column; failed drafts are retried automatically for up to 3 nights).
+`sending` / `sending_followup`: the email went out (or was about to) but the Sheet couldn't be updated. These are **never retried automatically**, so you can't double-send. Check your Gmail Sent folder and set the status to `sent` / `followed_up` (or back to `approved` if it never went).
 
 ## One-time setup (~30 min)
 
@@ -38,7 +39,7 @@ Every night before drafting, `find_leads.py` takes Indian startups from the publ
 looks for a public careers/founders/hello email on their own website, and adds up to 20 as new rows.
 Companies with no public email get status `no_email`: look up the founder (LinkedIn, the company site), put their
 email in, and clear the status. These usually get the best replies.
-The YC pool is roughly 150 Indian companies, so it runs out after a couple of weeks; after that, add leads by hand.
+The YC pool is roughly 150 Indian companies, and each night scans up to 50 of them, so it runs out within about a week; after that, add leads by hand.
 
 ## Adding leads by hand
 Add rows with `company`, `website`, `contact_name`, `contact_role`, `email`; leave `status` blank. The `notes` column is powerful: a line like "Building voice AI for clinics, raised seed in Oct" makes the email noticeably sharper.
@@ -46,7 +47,8 @@ Good sources: Wellfound, YC "Work at a Startup" (filter India), Cutshort, Instah
 
 ## Safety rules built in
 - Never emails the same address twice (except the one threaded follow-up).
-- Stops following up as soon as anyone from that company's domain replies.
+- Stops following up as soon as anyone replies in the email thread (even from a personal Gmail) or anyone from the company's domain writes to you. Archived replies count too.
+- Every Sheet write re-checks the row by email first, so sorting or inserting rows during a run won't mark the wrong lead. Still, avoid deleting rows between 10:00 and 14:00 IST.
 - Random gaps between sends; max 10 per slot.
 - `AUTO_APPROVE` is off. Turn it on (repo variable `AUTO_APPROVE=true`) only after a couple of weeks of drafts you never needed to edit.
 
@@ -54,3 +56,13 @@ Good sources: Wellfound, YC "Work at a Startup" (filter India), Cutshort, Instah
 - GitHub's scheduled runs can start 5–20 minutes late at busy times; that's fine here.
 - Private repos get a limited number of free Actions minutes per month. This setup uses roughly 1,300–1,500, mostly waiting between sends. Lowering `MAX_GAP_SEC` reduces it.
 - Week 1: set repo variable `SLOT_SIZE=5` (10/day) to warm up, then go to 10.
+## Dashboard (website)
+`dashboard/` is a small password-protected site: what needs your attention, emails sent per day, reply rate, pipeline, and every lead with its draft.
+Preview it with fake data: `cd dashboard && python3 -m http.server` → open `http://localhost:8000/?demo`.
+
+Deploy on Vercel (free):
+1. vercel.com → sign in with GitHub → **Add New → Project** → import this repo.
+2. **Root Directory: `dashboard`** (important: this way your resume and `config.py` are never served). Framework preset: Other.
+3. Environment Variables: `SHEET_ID`, `GOOGLE_SERVICE_ACCOUNT_JSON` (same values as the GitHub secrets) and `DASHBOARD_PASSWORD` (a long random password, e.g. `openssl rand -base64 18`).
+4. Deploy, open the URL, and enter the password. It reads the Sheet live every time you load or refresh it.
+The page itself is public but holds no data; everything comes from `/api/data`, which checks the password. Don't share the password, and rotate it in Vercel if it leaks.

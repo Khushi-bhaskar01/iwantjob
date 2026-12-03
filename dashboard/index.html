@@ -1,0 +1,502 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Outreach Dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root {
+    color-scheme: light;
+    --page: #f9f9f9; --surface-1: #ffffff; --surface-2: #f3f3f3;
+    --text-primary: #191919; --text-secondary: #666666;
+    --grid: #e7e7e7; --axis: #c2c2c2; --border: rgba(11,11,11,0.10);
+    --series-1: #257de0; --series-2: #f47230;
+    --ramp-1: #84b9f3; --ramp-2: #6aabf1; --ramp-3: #338ced; --ramp-4: #257de0; --ramp-5: #1b64be; --ramp-6: #1757ac;
+    --good: #0aac23; --warning: #fbb315; --serious: #f18a59; --critical: #dc3c3d; --good-text: #006c10;
+    --accent: #257de0;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:where(:not([data-theme="light"])) {
+      color-scheme: dark;
+      --page: #0b0b0b; --surface-1: #191919; --surface-2: #222222;
+      --text-primary: #efefef; --text-secondary: #9c9c9c;
+      --grid: #303030; --axis: #474747; --border: rgba(255,255,255,0.10);
+      --series-1: #338ced; --series-2: #e76624; --good-text: #53c556; --accent: #338ced;
+    }
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --page: #0b0b0b; --surface-1: #191919; --surface-2: #222222;
+    --text-primary: #efefef; --text-secondary: #9c9c9c;
+    --grid: #303030; --axis: #474747; --border: rgba(255,255,255,0.10);
+    --series-1: #338ced; --series-2: #e76624; --good-text: #53c556; --accent: #338ced;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--text-primary);
+         font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 20px 16px 48px; }
+  header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 20px; }
+  h1 { font-size: 20px; margin: 0; font-weight: 600; }
+  .muted { color: var(--text-secondary); }
+  .spacer { flex: 1; }
+  button, input { font: inherit; color: inherit; }
+  button { background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px;
+           padding: 6px 12px; cursor: pointer; }
+  button:hover { background: var(--surface-2); }
+  button.primary { background: var(--accent); border-color: transparent; color: #fff; }
+  h2 { font-size: 13px; font-weight: 600; color: var(--text-secondary); margin: 28px 0 10px;
+       text-transform: none; }
+  .card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
+  .tiles { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
+  .tile { cursor: default; }
+  .tile.action { cursor: pointer; text-align: left; }
+  .tile .label { color: var(--text-secondary); font-size: 13px; }
+  .tile .value { font-size: 28px; font-weight: 600; margin-top: 4px; }
+  .tile .sub { color: var(--text-secondary); font-size: 12px; margin-top: 2px; }
+  .tile.hero .value { font-size: 48px; line-height: 1.1; }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
+  .charts { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 480px), 1fr)); }
+  .chart-title { font-weight: 600; margin: 0 0 2px; font-size: 14px; }
+  .chart-sub { color: var(--text-secondary); font-size: 12px; margin: 0 0 12px; }
+  .chart-box { position: relative; height: 240px; }
+  .legend { display: flex; gap: 16px; font-size: 12px; color: var(--text-secondary); margin-bottom: 8px; flex-wrap: wrap; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+  details { margin-top: 10px; font-size: 12px; }
+  details summary { cursor: pointer; color: var(--text-secondary); }
+  .tbl-wrap { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+  th { color: var(--text-secondary); font-weight: 500; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  tbody tr.lead { cursor: pointer; }
+  tbody tr.lead:hover { background: var(--surface-2); }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; align-items: center; }
+  .chip { border-radius: 999px; padding: 4px 10px; font-size: 12px; }
+  .chip[aria-pressed="true"] { background: var(--text-primary); color: var(--surface-1); border-color: transparent; }
+  .search { margin-left: auto; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--border);
+            background: var(--surface-1); min-width: 180px; }
+  .pill { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px;
+          background: var(--surface-2); border: 1px solid var(--border); }
+  .detail { white-space: pre-wrap; background: var(--surface-2); border-radius: 8px; padding: 12px;
+            margin: 4px 0 8px; font-size: 13px; white-space: pre-wrap; }
+  td.detail-cell { white-space: normal; }
+  #login { max-width: 360px; margin: 18vh auto 0; }
+  #login input { width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border);
+                 background: var(--surface-1); margin: 12px 0; }
+  .err { color: var(--critical); font-size: 13px; min-height: 1.4em; }
+  .loading { opacity: .5; transition: opacity .2s; }
+  @media (max-width: 600px) { .tile.hero .value { font-size: 40px; } .search { margin-left: 0; width: 100%; } }
+</style>
+</head>
+<body>
+
+<div id="login" class="card" hidden>
+  <h1>Outreach dashboard</h1>
+  <p class="muted">Enter the dashboard password.</p>
+  <form id="login-form">
+    <input id="pw" type="password" autocomplete="current-password" placeholder="Password" required>
+    <button class="primary" type="submit">Unlock</button>
+    <div class="err" id="login-err"></div>
+  </form>
+</div>
+
+<div class="wrap" id="app" hidden>
+  <header>
+    <h1>Outreach</h1>
+    <span class="muted" id="updated"></span>
+    <span class="spacer"></span>
+    <button id="refresh">Refresh</button>
+    <button id="lock">Lock</button>
+  </header>
+
+  <h2>Needs you</h2>
+  <div class="tiles" id="todo"></div>
+
+  <h2>Results</h2>
+  <div class="tiles" id="stats"></div>
+
+  <h2>Activity</h2>
+  <div class="charts">
+    <div class="card">
+      <p class="chart-title">Emails sent per day</p>
+      <p class="chart-sub">Last 30 days, first emails and follow-ups</p>
+      <div class="legend"><span><i style="background:var(--series-1)"></i>First email</span><span><i style="background:var(--series-2)"></i>Follow-up</span></div>
+      <div class="chart-box"><canvas id="c-daily" role="img" aria-label="Emails sent per day"></canvas></div>
+      <details><summary>Show as table</summary><div class="tbl-wrap" id="t-daily"></div></details>
+    </div>
+    <div class="card">
+      <p class="chart-title">Pipeline</p>
+      <p class="chart-sub">How many leads reached each stage</p>
+      <div class="chart-box"><canvas id="c-funnel" role="img" aria-label="Pipeline stages"></canvas></div>
+      <details><summary>Show as table</summary><div class="tbl-wrap" id="t-funnel"></div></details>
+    </div>
+    <div class="card">
+      <p class="chart-title">Reply rate by inbox type</p>
+      <p class="chart-sub">Replies ÷ emails sent, per kind of address</p>
+      <div class="chart-box"><canvas id="c-role" role="img" aria-label="Reply rate by inbox type"></canvas></div>
+      <details><summary>Show as table</summary><div class="tbl-wrap" id="t-role"></div></details>
+    </div>
+    <div class="card">
+      <p class="chart-title">Fit score of drafted emails</p>
+      <p class="chart-sub">Model's 1–10 match score; below 5 is parked as low fit</p>
+      <div class="chart-box"><canvas id="c-fit" role="img" aria-label="Fit score distribution"></canvas></div>
+      <details><summary>Show as table</summary><div class="tbl-wrap" id="t-fit"></div></details>
+    </div>
+  </div>
+
+  <h2>Leads</h2>
+  <div class="card">
+    <div class="chips" id="chips"></div>
+    <div class="tbl-wrap"><table id="leads"><thead><tr>
+      <th>Company</th><th>Contact</th><th>Status</th><th class="num">Fit</th><th>Sent</th><th>Replied</th>
+    </tr></thead><tbody></tbody></table></div>
+    <p class="muted" id="leads-count"></p>
+  </div>
+</div>
+
+<script>
+"use strict";
+const DEMO = new URLSearchParams(location.search).has("demo");
+const KEY = "outreach-pw";
+const store = {
+  get() { try { return localStorage.getItem(KEY) || ""; } catch { return ""; } },
+  set(v) { try { localStorage.setItem(KEY, v); } catch {} },
+  clear() { try { localStorage.removeItem(KEY); } catch {} },
+};
+const $ = (s) => document.querySelector(s);
+const el = (tag, props = {}, ...kids) => {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k === "text") n.textContent = v; else if (k === "style") n.style.cssText = v;
+    else if (k.startsWith("on")) n.addEventListener(k.slice(2), v); else n.setAttribute(k, v);
+  }
+  kids.forEach((c) => c != null && n.append(c));
+  return n;
+};
+const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const pct = (a, b) => (b ? Math.round((100 * a) / b) : 0);
+const fmtDate = (s) => (s ? new Date(s).toLocaleDateString("en-IN", { day: "numeric", month: "short" }) : "");
+const dayKey = (d) => d.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }); // YYYY-MM-DD in IST
+
+const CONTACTED = ["sent", "followed_up", "replied", "bounced", "sending", "sending_followup"];
+const STATUS_LABEL = {
+  new: "New", drafted: "To review", approved: "Approved", sending: "Stuck sending", sending_followup: "Stuck follow-up",
+  sent: "Sent", followed_up: "Followed up", replied: "Replied", bounced: "Bounced", low_fit: "Low fit",
+  no_email: "No email", error: "Error", duplicate: "Duplicate", skip: "Skipped",
+};
+
+let rows = [], filter = "all", query = "", charts = {};
+
+// ---------- data ----------
+async function load(pw) {
+  if (DEMO) return demoRows();
+  const r = await fetch("/api/data", { headers: { Authorization: "Bearer " + pw }, cache: "no-store" });
+  const j = await r.json().catch(() => ({}));
+  if (r.status === 401) { const e = new Error("Wrong password"); e.auth = true; throw e; }
+  if (!r.ok) throw new Error(j.error || "Server error " + r.status);
+  return j.rows;
+}
+
+async function refresh() {
+  $("#app").classList.add("loading");
+  try {
+    rows = await load(store.get());
+    $("#updated").textContent = "Updated " + new Date().toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" });
+    render();
+  } catch (e) {
+    if (e.auth) return lock(e.message);
+    $("#updated").textContent = "Could not refresh: " + e.message;
+  } finally {
+    $("#app").classList.remove("loading");
+  }
+}
+
+function lock(msg = "") {
+  store.clear();
+  $("#app").hidden = true; $("#login").hidden = false;
+  $("#login-err").textContent = msg; $("#pw").value = ""; $("#pw").focus();
+}
+
+$("#login-form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const pw = $("#pw").value;
+  $("#login-err").textContent = "Checking…";
+  try {
+    rows = await load(pw);
+    store.set(pw);
+    $("#login").hidden = true; $("#app").hidden = false;
+    $("#updated").textContent = "Updated just now";
+    render();
+  } catch (e) { $("#login-err").textContent = e.message; }
+});
+$("#refresh").addEventListener("click", refresh);
+$("#lock").addEventListener("click", () => lock());
+
+// ---------- render ----------
+function count(pred) { return rows.filter(pred).length; }
+const st = (s) => (r) => r.status === s;
+
+function tile(label, value, sub, opts = {}) {
+  const t = el(opts.onclick ? "button" : "div", { class: "card tile" + (opts.hero ? " hero" : "") + (opts.onclick ? " action" : "") });
+  if (opts.onclick) t.addEventListener("click", opts.onclick);
+  t.append(
+    el("div", { class: "label" }, opts.color ? el("span", { class: "dot", style: "background:" + opts.color }) : null, label),
+    el("div", { class: "value", text: String(value) }),
+    sub ? el("div", { class: "sub", text: sub }) : null,
+  );
+  return t;
+}
+
+function showStatus(s) {
+  filter = s; renderTable();
+  $("#leads").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function render() {
+  // Needs you: things only you can unblock. Status colours always come with a label.
+  const todo = $("#todo"); todo.replaceChildren(
+    tile("Drafts to review", count(st("drafted")), "Approve, edit or skip in the Sheet", { color: css("--warning"), onclick: () => showStatus("drafted") }),
+    tile("Find an email", count(st("no_email")), "Look up the founder, then clear status", { color: css("--serious"), onclick: () => showStatus("no_email") }),
+    tile("Stuck mid-send", count((r) => r.status.startsWith("sending")), "Check Gmail Sent, then fix status", { color: css("--critical"), onclick: () => showStatus("sending") }),
+    tile("Errors", count(st("error")), "Drafting failed; retried up to 3 nights", { color: css("--critical"), onclick: () => showStatus("error") }),
+  );
+
+  const sent = rows.filter((r) => r.sent_at && CONTACTED.includes(r.status));
+  const replied = count(st("replied")), bounced = count(st("bounced"));
+  const followups = count((r) => r.followup_at);
+  const delivered = sent.length - bounced;
+  $("#stats").replaceChildren(
+    tile("Emails sent", sent.length, `${count(st("approved"))} approved and waiting`, { hero: true }),
+    tile("Reply rate", pct(replied, delivered) + "%", `${replied} replies from ${delivered} delivered`),
+    tile("Follow-ups sent", followups, `${count(st("followed_up"))} still waiting after follow-up`),
+    tile("Bounce rate", pct(bounced, sent.length) + "%", bounced + " bounced (keep under 5%)"),
+  );
+
+  renderCharts(sent);
+  renderChips();
+  renderTable();
+}
+
+function baseOpts(extra = {}) {
+  const text2 = css("--text-secondary"), grid = css("--grid"), axis = css("--axis");
+  return {
+    responsive: true, maintainAspectRatio: false, animation: false,
+    plugins: {
+      legend: { display: false },
+      tooltip: {
+        backgroundColor: css("--surface-1"), titleColor: css("--text-secondary"), bodyColor: css("--text-primary"),
+        borderColor: css("--border"), borderWidth: 1, padding: 10, cornerRadius: 8,
+        bodyFont: { weight: "600" }, boxWidth: 10, boxHeight: 2, usePointStyle: false,
+      },
+    },
+    scales: {
+      x: { grid: { display: false }, border: { color: axis }, ticks: { color: text2 } },
+      y: { grid: { color: grid }, border: { display: false }, ticks: { color: text2, precision: 0 }, beginAtZero: true },
+    },
+    ...extra,
+  };
+}
+
+function draw(id, config) {
+  if (charts[id]) charts[id].destroy();
+  charts[id] = new Chart(document.getElementById(id), config);
+}
+
+function dataTable(target, head, body) {
+  const t = el("table", {}, el("thead", {}, el("tr", {}, ...head.map((h, i) => el("th", { class: i ? "num" : "", text: h })))),
+    el("tbody", {}, ...body.map((r) => el("tr", {}, ...r.map((c, i) => el("td", { class: i ? "num" : "", text: String(c) }))))));
+  $(target).replaceChildren(t);
+}
+
+// Value label at the bar tip (text in text tokens, never the series colour).
+const tipLabels = (fmt) => ({
+  id: "tipLabels",
+  afterDatasetsDraw(chart) {
+    const { ctx } = chart; ctx.save();
+    ctx.fillStyle = css("--text-primary"); ctx.font = "12px system-ui, sans-serif"; ctx.textBaseline = "middle";
+    chart.getDatasetMeta(0).data.forEach((bar, i) => {
+      const v = chart.data.datasets[0].data[i];
+      ctx.fillText(fmt(v, i), bar.x + 6, bar.y);
+    });
+    ctx.restore();
+  },
+});
+
+function renderCharts(sent) {
+  const surface = css("--surface-1");
+
+  // 1. Daily sends, stacked: first emails + follow-ups (last 30 days, IST)
+  const days = [];
+  for (let i = 29; i >= 0; i--) { const d = new Date(); d.setDate(d.getDate() - i); days.push(dayKey(d)); }
+  const firsts = days.map((d) => sent.filter((r) => dayKey(new Date(r.sent_at)) === d).length);
+  const fups = days.map((d) => rows.filter((r) => r.followup_at && dayKey(new Date(r.followup_at)) === d).length);
+  const labels = days.map((d) => new Date(d + "T12:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short" }));
+  draw("c-daily", {
+    type: "bar",
+    data: { labels, datasets: [
+      { label: "First email", data: firsts, backgroundColor: css("--series-1"), maxBarThickness: 24, borderSkipped: "start",
+        borderRadius: (c) => (fups[c.dataIndex] ? 0 : { topLeft: 4, topRight: 4 }) },
+      { label: "Follow-up", data: fups, backgroundColor: css("--series-2"), maxBarThickness: 24,
+        borderColor: surface, borderWidth: { bottom: 2, top: 0, left: 0, right: 0 }, borderSkipped: false,
+        borderRadius: { topLeft: 4, topRight: 4 } },
+    ] },
+    options: baseOpts({
+      interaction: { mode: "index", intersect: false },
+      scales: {
+        x: { stacked: true, grid: { display: false }, border: { color: css("--axis") }, ticks: { color: css("--text-secondary"), maxRotation: 0, autoSkipPadding: 12 } },
+        y: { stacked: true, grid: { color: css("--grid") }, border: { display: false }, ticks: { color: css("--text-secondary"), precision: 0 }, beginAtZero: true },
+      },
+    }),
+  });
+  dataTable("#t-daily", ["Day", "First emails", "Follow-ups"],
+    days.map((d, i) => [labels[i], firsts[i], fups[i]]).filter((r) => r[1] || r[2]));
+
+  // 2. Pipeline: cumulative stages, ordinal blue ramp
+  const stages = [
+    ["Leads", rows.length],
+    ["With email", count((r) => r.email)],
+    ["Drafted", count((r) => r.subject)],
+    ["Sent", sent.length],
+    ["Followed up", count((r) => r.followup_at)],
+    ["Replied", count(st("replied"))],
+  ];
+  const ramp = [1, 2, 3, 4, 5, 6].map((i) => css("--ramp-" + i));
+  draw("c-funnel", {
+    type: "bar",
+    data: { labels: stages.map((s) => s[0]), datasets: [{ data: stages.map((s) => s[1]), backgroundColor: ramp,
+      maxBarThickness: 24, borderRadius: { topRight: 4, bottomRight: 4 }, borderSkipped: "start" }] },
+    options: baseOpts({ indexAxis: "y", layout: { padding: { right: 56 } },
+      scales: {
+        x: { grid: { color: css("--grid") }, border: { display: false }, ticks: { color: css("--text-secondary"), precision: 0 }, beginAtZero: true },
+        y: { grid: { display: false }, border: { color: css("--axis") }, ticks: { color: css("--text-secondary") } },
+      } }),
+    plugins: [tipLabels((v, i) => (i ? `${v} · ${pct(v, stages[0][1])}%` : String(v)))],
+  });
+  dataTable("#t-funnel", ["Stage", "Leads", "% of all"], stages.map((s) => [s[0], s[1], pct(s[1], stages[0][1]) + "%"]));
+
+  // 3. Reply rate by inbox type (one series -> one colour)
+  const groups = {};
+  for (const r of sent) {
+    if (r.status === "bounced") continue;
+    const g = r.contact_role || "Unknown";
+    groups[g] = groups[g] || { n: 0, rep: 0 };
+    groups[g].n++; if (r.status === "replied") groups[g].rep++;
+  }
+  const roleRows = Object.entries(groups).sort((a, b) => b[1].n - a[1].n).slice(0, 7);
+  draw("c-role", {
+    type: "bar",
+    data: { labels: roleRows.map((g) => g[0]), datasets: [{ data: roleRows.map((g) => pct(g[1].rep, g[1].n)),
+      backgroundColor: css("--series-1"), maxBarThickness: 24, borderRadius: { topRight: 4, bottomRight: 4 }, borderSkipped: "start" }] },
+    options: baseOpts({ indexAxis: "y", layout: { padding: { right: 64 } },
+      plugins: { ...baseOpts().plugins, tooltip: { ...baseOpts().plugins.tooltip,
+        callbacks: { label: (c) => `${c.raw}% (${roleRows[c.dataIndex][1].rep} of ${roleRows[c.dataIndex][1].n})` } } },
+      scales: {
+        x: { grid: { color: css("--grid") }, border: { display: false }, ticks: { color: css("--text-secondary"), callback: (v) => v + "%" }, beginAtZero: true, suggestedMax: 20 },
+        y: { grid: { display: false }, border: { color: css("--axis") }, ticks: { color: css("--text-secondary") } },
+      } }),
+    plugins: [tipLabels((v, i) => `${v}% (${roleRows[i][1].rep}/${roleRows[i][1].n})`)],
+  });
+  dataTable("#t-role", ["Inbox type", "Delivered", "Replies", "Reply rate"],
+    roleRows.map((g) => [g[0], g[1].n, g[1].rep, pct(g[1].rep, g[1].n) + "%"]));
+
+  // 4. Fit score histogram (one series)
+  const scores = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+  const fit = scores.map((s) => count((r) => Number(r.fit_score) === s));
+  draw("c-fit", {
+    type: "bar",
+    data: { labels: scores.map(String), datasets: [{ label: "Drafts", data: fit, backgroundColor: css("--series-1"),
+      maxBarThickness: 24, borderRadius: { topLeft: 4, topRight: 4 }, borderSkipped: "start" }] },
+    options: baseOpts({ plugins: { ...baseOpts().plugins, tooltip: { ...baseOpts().plugins.tooltip,
+      callbacks: { title: (c) => "Fit score " + c[0].label, label: (c) => c.raw + " drafts" } } } }),
+  });
+  dataTable("#t-fit", ["Fit score", "Drafts"], scores.map((s, i) => [s, fit[i]]).filter((r) => r[1]));
+}
+
+function renderChips() {
+  const order = ["all", "drafted", "approved", "sending", "sent", "followed_up", "replied", "bounced", "no_email", "low_fit", "error", "new", "duplicate", "skip"];
+  const counts = { all: rows.length };
+  rows.forEach((r) => { const k = r.status.startsWith("sending") ? "sending" : r.status; counts[k] = (counts[k] || 0) + 1; });
+  const chips = order.filter((s) => counts[s]).map((s) =>
+    el("button", { class: "chip", "aria-pressed": String(filter === s), onclick: () => { filter = s; renderChips(); renderTable(); } },
+      `${s === "all" ? "All" : STATUS_LABEL[s] || s} ${counts[s]}`));
+  const search = el("input", { class: "search", type: "search", placeholder: "Search company or email", value: query });
+  search.addEventListener("input", () => { query = search.value.toLowerCase(); renderTable(); });
+  $("#chips").replaceChildren(...chips, search);
+}
+
+function renderTable() {
+  const tb = $("#leads tbody");
+  const list = rows.filter((r) =>
+    (filter === "all" || r.status === filter || (filter === "sending" && r.status.startsWith("sending"))) &&
+    (!query || (r.company + " " + r.email + " " + r.contact_name).toLowerCase().includes(query)))
+    .sort((a, b) => (b.sent_at || "").localeCompare(a.sent_at || ""));
+  const out = [];
+  for (const r of list.slice(0, 300)) {
+    const tr = el("tr", { class: "lead", tabindex: "0" },
+      el("td", {}, el("strong", { text: r.company || "—" })),
+      el("td", { class: "muted", text: [r.contact_name, r.email].filter(Boolean).join(" · ") || "—" }),
+      el("td", {}, el("span", { class: "pill", text: STATUS_LABEL[r.status] || r.status })),
+      el("td", { class: "num", text: r.fit_score || "" }),
+      el("td", { text: fmtDate(r.sent_at) }),
+      el("td", { text: fmtDate(r.replied_at) }),
+    );
+    const toggle = () => {
+      const next = tr.nextElementSibling;
+      if (next && next.classList.contains("expand")) return next.remove();
+      const cell = el("td", { colspan: "6", class: "detail-cell" });
+      if (r.website) cell.append(el("div", { class: "muted", text: r.website }));
+      if (r.fit_reason) cell.append(el("div", { class: "muted", text: "Fit: " + r.fit_reason }));
+      if (r.error) cell.append(el("div", { class: "err", text: r.error }));
+      if (r.subject) cell.append(el("div", { class: "detail" }, el("strong", { text: r.subject }), "\n\n" + (r.body || "")));
+      tr.after(el("tr", { class: "expand" }, cell));
+    };
+    tr.addEventListener("click", toggle);
+    tr.addEventListener("keydown", (e) => { if (e.key === "Enter") toggle(); });
+    out.push(tr);
+  }
+  tb.replaceChildren(...out);
+  $("#leads-count").textContent = list.length > 300 ? `Showing 300 of ${list.length}` : `${list.length} leads`;
+}
+
+// Theme change -> redraw charts with the other mode's colours.
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => rows.length && render());
+
+// ---------- demo data (open /?demo to preview without a server) ----------
+function demoRows() {
+  const roles = ["Founders inbox", "Hiring inbox", "General inbox", "Team member", "Founder"];
+  const names = ["Zepto", "Razorpay", "Khatabook", "Meesho", "Groww", "CRED", "Jar", "Slice", "Fello", "Apna", "Vahan", "Bolna",
+    "Sarvam", "Atlan", "Cashfree", "Plum", "Zeno", "Kapture", "Glean", "Toplyne"];
+  let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const out = [];
+  for (let i = 0; i < 140; i++) {
+    const company = names[i % names.length] + (i >= names.length ? " " + (i / names.length | 0) : "");
+    const ago = Math.floor(rnd() * 26), x = rnd();
+    const sentAt = new Date(Date.now() - ago * 864e5); sentAt.setHours(10 + (rnd() * 4 | 0));
+    const status = i < 12 ? "drafted" : i < 18 ? "no_email" : i < 20 ? "error" : i < 26 ? "approved" : i < 30 ? "low_fit"
+      : x < 0.12 ? "replied" : x < 0.16 ? "bounced" : ago > 5 ? "followed_up" : "sent";
+    const isSent = ["sent", "followed_up", "replied", "bounced"].includes(status);
+    out.push({
+      company, website: company.toLowerCase().replace(/\s/g, "") + ".com", contact_name: rnd() < 0.3 ? "Riya Sharma" : "",
+      contact_role: status === "no_email" ? "" : roles[(rnd() * roles.length) | 0], email: status === "no_email" ? "" : "hello@" + company.toLowerCase().replace(/\s/g, "") + ".com",
+      status, fit_score: status === "no_email" ? "" : String(status === "low_fit" ? 3 + (rnd() * 2 | 0) : 5 + (rnd() * 5 | 0)),
+      fit_reason: "Backend-heavy product; matches the WebRTC work.", subject: status === "no_email" ? "" : "Realtime calling experience for " + company,
+      body: "Hi team,\n\nDemo body text.", sent_at: isSent ? sentAt.toISOString() : "",
+      followup_at: status === "followed_up" ? new Date(sentAt.getTime() + 5 * 864e5).toISOString() : "",
+      replied_at: status === "replied" ? new Date(sentAt.getTime() + 2 * 864e5).toISOString() : "", error: status === "error" ? "[try 1] Gemini 429: quota" : "",
+    });
+  }
+  return out;
+}
+
+// ---------- boot ----------
+(async () => {
+  if (DEMO || store.get()) {
+    $("#login").hidden = true; $("#app").hidden = false;
+    await refresh();
+  } else lock();
+})();
+</script>
+</body>
+</html>

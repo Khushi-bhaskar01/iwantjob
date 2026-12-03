@@ -31,7 +31,9 @@ def domain(url):
 
 
 def is_india(c):
-    return "India" in (c.get("regions") or []) or "India" in (c.get("all_locations") or "")
+    # Match "India" as a whole location part; a plain substring check also matches "Indiana" / "Indianapolis".
+    parts = [p.strip() for p in re.split(r"[,;]", c.get("all_locations") or "")]
+    return "India" in (c.get("regions") or []) or "India" in parts
 
 
 def candidates(existing_domains):
