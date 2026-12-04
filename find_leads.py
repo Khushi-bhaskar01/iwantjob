@@ -87,7 +87,8 @@ def emails_in(text):
             found.add(e)
     for local, rest in OBFUSCATED_RE.findall(text):
         found.add(local + "@" + re.sub(r"\s*[\[\(\{]\s*dot\s*[\]\)\}]\s*", ".", rest, flags=re.I))
-    return {e.lower().strip(".") for e in found}
+    # Drop junk glued to the front by escaped HTML/JS, e.g. "u003erahul@x.com" or "20hello@x.com".
+    return {re.sub(r"^(?:u00[0-9a-f]{2}|x[0-9a-f]{2}|20)+(?=[a-z])", "", e.lower().strip(".")) for e in found}
 
 
 def _kind(local, prefixes):
@@ -147,8 +148,8 @@ def _walk(obj):
             yield from _walk(v)
 
 
-def founders_from_yc(slug):
-    """Founder names and titles from the company's public YC page."""
+def founders_from_yc(slug, partners=()):
+    """Founder names and titles from the company's public YC page (YC partners excluded)."""
     if not slug:
         return []
     page = get(YC_PAGE_URL.format(slug=slug), timeout=12)
@@ -170,8 +171,11 @@ def founders_from_yc(slug):
     if not people:  # fallback if YC changes its page format
         for name in re.findall(r'"full_name"\s*:\s*"([^"]+)"', html.unescape(page)):
             people.append({"name": name, "title": ""})
+    partner_names = {str(x).strip().lower() for x in (partners or []) if str(x).strip()}
     seen, out = set(), []
     for p in people:
+        if p["name"].strip().lower() in partner_names:
+            continue  # the page also lists the batch's YC partners
         if p["name"] not in seen:
             seen.add(p["name"])
             out.append(p)
@@ -185,9 +189,9 @@ def pick_founder(founders):
     return founders[0] if founders else None
 
 
-def resolve(website, slug):
+def resolve(website, slug, partners=()):
     """Return (email, contact_name, contact_role) or ('', '', '')."""
-    founders = founders_from_yc(slug) if config.USE_YC_FOUNDERS else []
+    founders = founders_from_yc(slug, partners) if config.USE_YC_FOUNDERS else []
     email = find_email(website)
     if email:
         local = email.split("@")[0]
@@ -226,7 +230,7 @@ def main():
     print(f"Re-checking {len(retry)} companies that had no email")
     for r in retry:
         c = by_domain.get(domain(r["website"]), {})
-        email, name, role = resolve(r["website"], c.get("slug"))
+        email, name, role = resolve(r["website"], c.get("slug"), c.get("partners"))
         try:
             # These rows have no email yet, so the row can't be re-verified by email: write it straight away,
             # right after reading it, by its row number.
@@ -252,7 +256,7 @@ def main():
     for c in pool[: config.LEAD_SCAN_LIMIT]:
         if with_email >= config.LEADS_PER_DAY:
             break
-        email, name, role = resolve(c["website"], c.get("slug"))
+        email, name, role = resolve(c["website"], c.get("slug"), c.get("partners"))
         if email in existing_emails:
             email, name, role = "", "", ""
         batch.append({
