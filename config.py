@@ -10,7 +10,6 @@ def _flag(name, default="false"):
 SENDER_NAME = "Khushi Bhaskar"
 SENDER_EMAIL = os.environ.get("GMAIL_ADDRESS", "khushibhaskar.2006@gmail.com")
 GMAIL_APP_PASSWORD = os.environ.get("GMAIL_APP_PASSWORD", "")
-PHONE = "+91 9667433762"
 LINKEDIN_URL = "https://www.linkedin.com/in/khushi-bhaskar-b00586324/"   # <-- fill in
 GITHUB_URL = "https://github.com/Khushi-bhaskar01"               # <-- fill in
 
@@ -23,7 +22,7 @@ AVAILABILITY = "Remote, or on-site in Delhi NCR; can start immediately"
 
 SIGNATURE = f"""Best,
 {SENDER_NAME}
-B.Tech CSE (AI), USICT (GGSIPU) | {PHONE}
+B.Tech CSE (AI), USICT (GGSIPU)
 LinkedIn: {LINKEDIN_URL}
 GitHub: {GITHUB_URL}"""
 
