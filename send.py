@@ -134,9 +134,18 @@ def due_followups(rows):
     return out
 
 
+PLACEHOLDER_NAMES = {"test", "tester", "dummy", "sample", "example", "name", "first", "firstname",
+                     "contact", "hiring", "team", "hr", "recruiter", "recruiting", "careers", "jobs",
+                     "founder", "founders", "admin", "info", "hello", "hi", "support", "sir", "madam",
+                     "mr", "mrs", "ms", "dr", "n/a", "na", "none", "unknown", "tbd", "-"}
+
+
 def followup_body(r):
-    first = (r.get("contact_name") or "").split(" ")[0] or "there"
-    return config.FOLLOWUP_TEMPLATE.format(first_name=first)
+    first = (r.get("contact_name") or "").strip().split(" ")[0].strip(".,")
+    if not first or first.lower() in PLACEHOLDER_NAMES or "@" in first or "{" in first:
+        first = "there"
+    company = (r.get("company") or "").strip() or "your team"
+    return config.FOLLOWUP_TEMPLATE.format(name=first, company=company)
 
 
 def main():
@@ -157,7 +166,8 @@ def main():
         inbox_ok = False
         print(f"  WARNING inbox check failed, skipping follow-ups this run: {e}")
 
-    queue = [(r, "followup") for r in due_followups(rows)] if inbox_ok else []
+    followups = [(r, "followup") for r in due_followups(rows)] if inbox_ok else []
+    new_items = []
     contacted = {r["email"].lower() for r in rows if r["status"] in CONTACTED and r.get("email")}
     for r in rows:
         if r["status"] != "approved" or not r.get("email"):
@@ -169,10 +179,17 @@ def main():
                 print(f"  could not mark duplicate {r['email']}: {e}")
             continue
         if r.get("subject") and r.get("body"):
-            queue.append((r, "new"))
+            new_items.append((r, "new"))
             contacted.add(r["email"].lower())
-    queue = queue[: args.max]
-    print(f"[{args.slot}] {now():%Y-%m-%d %H:%M} IST: sending {len(queue)}")
+
+    # New emails come first; follow-ups get at most MAX_FOLLOWUPS_PER_SLOT places,
+    # plus any places left over when there aren't enough new emails.
+    n_fu = min(len(followups), config.MAX_FOLLOWUPS_PER_SLOT, args.max)
+    n_new = min(len(new_items), args.max - n_fu)
+    n_fu = min(len(followups), args.max - n_new)
+    queue = new_items[:n_new] + followups[:n_fu]
+    print(f"[{args.slot}] {now():%Y-%m-%d %H:%M} IST: sending {n_new} new + {n_fu} follow-ups "
+          f"({len(new_items) - n_new} new and {len(followups) - n_fu} follow-ups still waiting)")
 
     for i, (r, kind) in enumerate(queue):
         if kind == "new":

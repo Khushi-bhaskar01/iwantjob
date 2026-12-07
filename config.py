@@ -26,9 +26,9 @@ B.Tech CSE (AI), USICT (GGSIPU)
 LinkedIn: {LINKEDIN_URL}
 GitHub: {GITHUB_URL}"""
 
-FOLLOWUP_TEMPLATE = """Hi {first_name},
+FOLLOWUP_TEMPLATE = """Hi {name},
 
-Bumping this up in case it got buried. Happy to walk you through my real-time calling work (WebRTC + IVR) at ChalksnBoard or do a quick 10-minute call whenever it suits you.
+Just bringing this back to the top of your inbox. I'd still love to contribute to {company} as a backend / full-stack intern. Happy to do a quick 10-minute call or a short take-home task, whichever is easier for you.
 
 Thanks!"""
 
@@ -44,6 +44,7 @@ DRAFT_LIMIT = int(os.environ.get("DRAFT_LIMIT", "25"))    # drafts written per n
 MIN_GAP_SEC = int(os.environ.get("MIN_GAP_SEC", "120"))   # random gap between sends
 MAX_GAP_SEC = int(os.environ.get("MAX_GAP_SEC", "240"))
 FOLLOWUP_AFTER_DAYS = 5
+MAX_FOLLOWUPS_PER_SLOT = int(os.environ.get("MAX_FOLLOWUPS_PER_SLOT", "3"))
 MIN_FIT_SCORE = 5            # drafts scored below this are parked as "low_fit"
 
 # --- Automatic lead finding (find_leads.py) ------------------------------------
