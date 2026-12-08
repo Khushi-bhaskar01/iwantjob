@@ -23,6 +23,7 @@ from urllib.parse import urlparse
 import requests
 
 import config
+from mailcheck import has_mail_server
 from sheet import LeadSheet
 
 YC_DATA_URL = "https://raw.githubusercontent.com/yc-oss/api/main/companies/all.json"
@@ -40,9 +41,12 @@ TOP = ["founders", "founder", "ceo", "careers", "career", "jobs", "hiring", "hr"
 GENERIC = ["team", "hello", "hi", "contact", "info"]
 BLOCKED = ("noreply", "no-reply", "donotreply", "privacy", "legal", "abuse", "support", "help", "sales",
            "security", "press", "media", "grievance", "nodal", "compliance", "dpo", "billing", "accounts",
-           "partner", "investor", "feedback", "complaint", "example", "test", "care", "admissions", "admin")
+           "partner", "investor", "feedback", "complaint", "example", "test", "care", "admissions", "admin", "refund")
 HIRING = ("careers", "career", "jobs", "hiring", "hr", "talent", "recruit", "people")
 GUESSED_ROLE = "Founder (guessed email)"
+# Websites that are app-store or link pages, not the company's own domain: never guess emails there.
+NOT_COMPANY_DOMAINS = ("play.google.com", "apps.apple.com", "linktr.ee", "linkedin.com", "notion.site",
+                       "medium.com", "github.com", "bit.ly", "wa.me", "instagram.com", "facebook.com")
 FLUSH_EVERY = 5   # write new rows to the sheet in small batches, so a timeout doesn't lose the night's work
 
 
@@ -201,10 +205,13 @@ def resolve(website, slug, partners=()):
                 return email, f["name"], f"Founder ({f['title'] or 'YC page'})"
         return email, "", role_for(email)  # a real inbox beats a guess
     f = pick_founder(founders)
-    if f and config.GUESS_FOUNDER_EMAILS:
+    dom = domain(website)
+    if any(dom == d or dom.endswith("." + d) for d in NOT_COMPANY_DOMAINS):
+        return "", "", ""
+    if f and config.GUESS_FOUNDER_EMAILS and has_mail_server(dom):
         first = re.sub(r"[^a-z]", "", ascii_name(f["name"].split()[0]))
         if len(first) >= 2:
-            return f"{first}@{domain(website)}", f["name"], GUESSED_ROLE
+            return f"{first}@{dom}", f["name"], GUESSED_ROLE
     return "", "", ""
 
 

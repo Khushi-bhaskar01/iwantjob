@@ -1,8 +1,8 @@
 name: send
 on:
   schedule:
-    - cron: "30 4 * * 1-5"   # 10:00 IST
-    - cron: "30 7 * * 1-5"   # 13:00 IST
+    - cron: "43 4 * * 1-5"   # 10:13 IST (off the :00/:30 rush, when GitHub delays/drops runs)
+    - cron: "43 7 * * 1-5"   # 13:13 IST
   workflow_dispatch:
     inputs:
       slot: { description: "morning or lunch", default: "morning" }
@@ -20,9 +20,9 @@ jobs:
       - id: slot
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then echo "slot=${{ inputs.slot }}" >> "$GITHUB_OUTPUT"
-          elif [ "${{ github.event.schedule }}" = "30 4 * * 1-5" ]; then echo "slot=morning" >> "$GITHUB_OUTPUT"
+          elif [ "${{ github.event.schedule }}" = "43 4 * * 1-5" ]; then echo "slot=morning" >> "$GITHUB_OUTPUT"
           else echo "slot=lunch" >> "$GITHUB_OUTPUT"; fi
-      - run: python send.py --slot "${{ steps.slot.outputs.slot }}"
+      - run: python send.py --slot "${{ steps.slot.outputs.slot }}" ${{ github.event_name == 'schedule' && '--scheduled' || '' }}
         env:
           GMAIL_ADDRESS: ${{ secrets.GMAIL_ADDRESS }}
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}

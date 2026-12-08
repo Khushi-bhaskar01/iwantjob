@@ -11,6 +11,7 @@ from email.utils import formatdate, make_msgid
 from zoneinfo import ZoneInfo
 
 import config
+from mailcheck import has_mail_server
 from sheet import LeadSheet
 
 IST = ZoneInfo("Asia/Kolkata")
@@ -152,7 +153,16 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--slot", choices=["morning", "lunch"], required=True)
     ap.add_argument("--max", type=int, default=config.SLOT_SIZE)
+    ap.add_argument("--scheduled", action="store_true",
+                    help="run came from the cron schedule: only send inside the IST send window")
     args = ap.parse_args()
+
+    # GitHub can start scheduled runs hours late. Never let a late run email people at night.
+    t = now()
+    if args.scheduled and not (t.weekday() < 5 and config.SEND_WINDOW_START <= t.hour < config.SEND_WINDOW_END):
+        print(f"[{args.slot}] {t:%a %Y-%m-%d %H:%M} IST is outside the send window "
+              f"(Mon-Fri {config.SEND_WINDOW_START}:00-{config.SEND_WINDOW_END}:00 IST); not sending.")
+        return
 
     sheet = LeadSheet(config.SHEET_ID)
     mark = (lambda *a, **k: None) if config.DRY_RUN else sheet.update
@@ -177,6 +187,12 @@ def main():
                 mark(r, status="duplicate")
             except Exception as e:
                 print(f"  could not mark duplicate {r['email']}: {e}")
+            continue
+        if not has_mail_server(r["email"].split("@")[-1]):
+            try:
+                mark(r, status="no_mail_server", error="domain has no mail server; skipped to avoid a bounce")
+            except Exception as e:
+                print(f"  could not mark no_mail_server {r['email']}: {e}")
             continue
         if r.get("subject") and r.get("body"):
             new_items.append((r, "new"))

@@ -45,6 +45,9 @@ MIN_GAP_SEC = int(os.environ.get("MIN_GAP_SEC", "120"))   # random gap between s
 MAX_GAP_SEC = int(os.environ.get("MAX_GAP_SEC", "240"))
 FOLLOWUP_AFTER_DAYS = 5
 MAX_FOLLOWUPS_PER_SLOT = int(os.environ.get("MAX_FOLLOWUPS_PER_SLOT", "3"))
+# Scheduled sends only go out between these hours (IST, Mon-Fri). A late GitHub run outside it does nothing.
+SEND_WINDOW_START = int(os.environ.get("SEND_WINDOW_START", "9"))
+SEND_WINDOW_END = int(os.environ.get("SEND_WINDOW_END", "15"))
 MIN_FIT_SCORE = 5            # drafts scored below this are parked as "low_fit"
 
 # --- Automatic lead finding (find_leads.py) ------------------------------------
