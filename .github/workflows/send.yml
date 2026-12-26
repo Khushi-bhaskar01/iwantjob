@@ -1,12 +1,11 @@
 name: send
+# Triggered only by cron-job.org (workflow_dispatch API) or by hand. No GitHub schedule:
+# GitHub's own cron fired hours late and sent emails at night.
 on:
-  schedule:
-    - cron: "43 4 * * 1-5"   # 10:13 IST (off the :00/:30 rush, when GitHub delays/drops runs)
-    - cron: "43 7 * * 1-5"   # 13:13 IST
   workflow_dispatch:
     inputs:
-      slot: { description: "morning or lunch", default: "morning" }
-      dry_run: { description: "true = don't actually send", default: "true" }
+      slot: { description: "morning or lunch", type: choice, options: [morning, lunch], default: "morning" }
+      dry_run: { description: "true = don't actually send", default: "false" }
 concurrency: { group: send, cancel-in-progress: false }
 jobs:
   send:
@@ -17,16 +16,11 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.12", cache: pip }
       - run: pip install -r requirements.txt
-      - id: slot
-        run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then echo "slot=${{ inputs.slot }}" >> "$GITHUB_OUTPUT"
-          elif [ "${{ github.event.schedule }}" = "43 4 * * 1-5" ]; then echo "slot=morning" >> "$GITHUB_OUTPUT"
-          else echo "slot=lunch" >> "$GITHUB_OUTPUT"; fi
-      - run: python send.py --slot "${{ steps.slot.outputs.slot }}" ${{ github.event_name == 'schedule' && '--scheduled' || '' }}
+      - run: python send.py --slot "${{ inputs.slot || 'morning' }}"
         env:
           GMAIL_ADDRESS: ${{ secrets.GMAIL_ADDRESS }}
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
           SHEET_ID: ${{ secrets.SHEET_ID }}
           GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
-          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || 'false' }}
+          DRY_RUN: ${{ inputs.dry_run || 'false' }}
           SLOT_SIZE: ${{ vars.SLOT_SIZE || '10' }}

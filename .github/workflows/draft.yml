@@ -1,7 +1,7 @@
 name: draft
+# Triggered only by cron-job.org (workflow_dispatch API) or by hand. No GitHub schedule:
+# GitHub's own cron fired hours late, so drafts were written when emails should be going out.
 on:
-  schedule:
-    - cron: "0 21 * * 0-4"   # 02:30 IST, Mon–Fri mornings
   workflow_dispatch:
 jobs:
   draft:
@@ -12,6 +12,13 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.12", cache: pip }
       - run: pip install -r requirements.txt
+      - name: Import inbox
+        run: python import_inbox.py
+        continue-on-error: true   # if this fails, still find leads and draft
+        timeout-minutes: 15
+        env:
+          SHEET_ID: ${{ secrets.SHEET_ID }}
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
       - name: Find new leads
         run: python find_leads.py
         continue-on-error: true   # if this fails, still draft whatever is in the sheet

@@ -3,11 +3,14 @@
 Sends 20 personalised internship emails per weekday to Indian startup founders and HR, with your resume attached.
 
 ```
-02:30 IST  draft.py    reads each new lead's website, Gemini writes a custom email into the Sheet
+night      draft       imports the Inbox tab, finds new leads, Gemini drafts a custom email per lead into the Sheet
   you      (5 min)     review drafts in the Sheet, set status → approved (or edit / skip)
-10:00 IST  send.py     checks replies & bounces, sends follow-ups + up to 10 approved emails, 2–4 min apart
-13:00 IST  send.py     same, next 10
+morning    send        checks replies & bounces, sends follow-ups + up to 10 approved emails, 2–4 min apart
+lunch      send        same, next 10
 ```
+The workflows have no GitHub schedule (GitHub's own cron fired hours late and sent emails at night).
+They are started on time by cron-job.org through the GitHub API (`workflow_dispatch`); `send` takes the inputs
+`slot` (`morning` / `lunch`) and `dry_run` (default `false`).
 
 ## Status flow (the `status` column)
 `new` (or blank) → `drafted` → **you set `approved`** → `sent` → `followed_up` (after 5 days, no reply) → `replied` / `bounced`
@@ -30,9 +33,9 @@ Other values: `low_fit` (the model thinks it's a weak match; approve anyway if y
 ## Test before going live
 1. Add 2–3 leads where **the email is your own address** (or a friend's).
 2. Actions tab → `draft` → Run workflow. Check the drafts in the Sheet.
-3. Set them to `approved`, then run `send` manually with `dry_run = true`; check the logs.
+3. Set them to `approved`, then run `send` manually with `dry_run = true` (the default is `false`!); check the logs.
 4. Run `send` again with `dry_run = false`. Check the email, the attachment, and how it looks on your phone.
-5. Delete the test rows. The schedule now runs on its own.
+5. Delete the test rows. From now on cron-job.org starts the runs.
 
 ## Automatic leads
 Every night before drafting, `find_leads.py` takes Indian startups from the public YC company dataset (hiring ones first),
@@ -49,6 +52,21 @@ The YC pool is roughly 150 Indian companies, and each night scans up to 50 of th
 Add rows with `company`, `website`, `contact_name`, `contact_role`, `email`; leave `status` blank. The `notes` column is powerful: a line like "Building voice AI for clinics, raised seed in Oct" makes the email noticeably sharper.
 Good sources: Wellfound, YC "Work at a Startup" (filter India), Cutshort, Instahyre, Inc42 / YourStory funding news. Use Apollo.io or Hunter.io free tiers to find emails, and verify them before adding. Bounces hurt your Gmail reputation.
 
+## Adding leads from job boards (the Inbox tab)
+The Sheet has a second tab, **Inbox** (created automatically on the first `draft` run), with the columns
+`company, website, email, role, job_link, source, notes, status`. Paste rows by hand from Wellfound, HireDoor,
+Cutshort, LinkedIn etc. and leave `status` empty. Every `draft` run, `import_inbox.py`:
+- turns `website` into a bare domain (or uses the email's domain if it's a company address, not Gmail etc.),
+- marks the row `duplicate` if that domain or email is already in Sheet1,
+- if `email` is empty, looks for a public one on the **company's own website only**. It never guesses emails and
+  never opens `job_link` or any job-board page (their terms forbid scraping),
+- marks it `no_mail_server` if the email's domain can't receive mail,
+- otherwise adds it to Sheet1 (status `new`, or `no_email_checked` if no email was found) and marks it `imported`.
+
+The role, source and job link go into Sheet1's `notes` as `Source: …; Role: …; Job: …`. When a `Role:` is there,
+the draft applies for that exact role (e.g. "AI Engineer Intern") instead of the default `TARGET_ROLE`.
+Other Inbox statuses: `bad_email`, `missing_company`. Clear the status to make a row be processed again.
+
 ## Safety rules built in
 - Never emails the same address twice (except the one threaded follow-up).
 - Stops following up as soon as anyone replies in the email thread (even from a personal Gmail) or anyone from the company's domain writes to you. Archived replies count too.
@@ -57,7 +75,6 @@ Good sources: Wellfound, YC "Work at a Startup" (filter India), Cutshort, Instah
 - `AUTO_APPROVE` is off. Turn it on (repo variable `AUTO_APPROVE=true`) only after a couple of weeks of drafts you never needed to edit.
 
 ## Notes
-- GitHub's scheduled runs can start 5–20 minutes late at busy times; that's fine here.
 - Private repos get a limited number of free Actions minutes per month. This setup uses roughly 1,300–1,500, mostly waiting between sends. Lowering `MAX_GAP_SEC` reduces it.
 - Week 1: set repo variable `SLOT_SIZE=5` (10/day) to warm up, then go to 10.
 ## Dashboard (website)

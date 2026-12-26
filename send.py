@@ -1,4 +1,4 @@
-"""Runs at 10:00 and 13:00 IST. Checks replies and bounces, sends due follow-ups, then approved emails."""
+"""Runs twice each weekday (morning and lunch slots, started by cron-job.org). Checks replies and bounces, sends due follow-ups, then approved emails."""
 import argparse
 import datetime as dt
 import imaplib

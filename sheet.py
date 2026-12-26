@@ -22,7 +22,8 @@ class LeadSheet:
             raise SystemExit("SHEET_ID is not set.")
         creds = json.loads(os.environ["GOOGLE_SERVICE_ACCOUNT_JSON"])
         gc = gspread.service_account_from_dict(creds)
-        self.ws = gc.open_by_key(sheet_id).sheet1
+        self.book = gc.open_by_key(sheet_id)   # the whole spreadsheet (import_inbox.py uses its Inbox tab)
+        self.ws = self.book.sheet1
         self.header = [h.strip() for h in self.ws.row_values(1)]
         missing = [c for c in COLUMNS if c not in self.header]
         if missing:

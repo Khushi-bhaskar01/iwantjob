@@ -1,4 +1,15 @@
+import re
+
 import config
+
+ROLE_RE = re.compile(r"(?:^|;)\s*Role:\s*([^;\n]+)", re.I)
+
+
+def role_from_notes(notes):
+    """'Source: Wellfound; Role: AI Engineer Intern; Job: ...' -> 'AI Engineer Intern' (or '')."""
+    m = ROLE_RE.search(notes or "")
+    return m.group(1).strip() if m else ""
+
 
 SYSTEM_PROMPT = """You write short cold emails from a computer science student in India to founders and HR people at Indian startups, asking for an internship. The email must read like a sharp student wrote it in 5 minutes, not like a cover letter.
 
@@ -22,7 +33,13 @@ Return ONLY a JSON object, nothing else:
 
 
 def build_user_prompt(resume, lead, site_text):
-    return f"""TARGET ROLE: {config.TARGET_ROLE}
+    role = role_from_notes(lead.get("notes"))
+    if role:
+        target = (f"{role}\nThis email applies for this specific open role, posted by the company. Name it in the ask, "
+                  f"and pick the resume proof that best fits what a {role} would do. Only use facts that are in the resume.")
+    else:
+        target = config.TARGET_ROLE
+    return f"""TARGET ROLE: {target}
 AVAILABILITY: {config.AVAILABILITY}
 
 COMPANY: {lead.get('company')}
